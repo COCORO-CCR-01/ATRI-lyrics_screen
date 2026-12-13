@@ -1,4 +1,7 @@
 ﻿# ATRI Lyrics Screen
+ 屏幕采用HL062CTIPS-M，452×1280，AXS15260，2-lane MIPI-DSI，RGB888
+
+
 
 ESP32-P4 横屏歌词终端 + Windows 桌面播放器壳。屏幕从 GD 音乐台网页实时获取歌词、封面和播放状态，并扩展出第二屏（时钟 / 天气 / 一言 / 壁纸）与电池、Wi-Fi、控制中心。
 
