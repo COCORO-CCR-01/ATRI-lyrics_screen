@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="960" viewBox="0 0 880 960" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <defs>
+    <marker id="a" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#37474f"/>
+    </marker>
+    <marker id="aGreen" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#2e7d32"/>
+    </marker>
+    <marker id="aBlueStart" markerWidth="9" markerHeight="9" refX="1" refY="3" orient="auto">
+      <path d="M8,0 L8,6 L0,3 z" fill="#1565c0"/>
+    </marker>
+    <marker id="aBlueEnd" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#1565c0"/>
+    </marker>
+  </defs>
+
+  <rect width="880" height="960" fill="#fafafa"/>
+  <text x="440" y="36" text-anchor="middle" font-size="20" font-weight="bold" fill="#263238">GD 音乐台「桌面歌词」取词与显示链路</text>
+
+  <!-- ===== 网页端 ===== -->
+  <rect x="36" y="58" width="530" height="408" rx="10" fill="#e3f2fd" stroke="#1565c0" stroke-width="2"/>
+  <text x="54" y="84" font-size="14" font-weight="bold" fill="#0d47a1">网页端 · Edge 应用窗口（msedge PID 14396）· music.gdstudio.org</text>
+
+  <rect x="56" y="94" width="490" height="82" rx="6" fill="#ffffff" stroke="#1565c0"/>
+  <text x="70" y="116" font-size="13" font-weight="bold" fill="#0d47a1">① ajaxLyric()　请求整首歌的 LRC</text>
+  <text x="70" y="136" font-size="11.5" fill="#37474f">GET api.php?types=lyric&amp;id=&lt;lyric_id&gt;&amp;source=&amp;s=&lt;签名&gt;</text>
+  <text x="70" y="155" font-size="11.5" fill="#37474f">响应：{"lyric": "…", "tlyric": "…"}　两段 LRC 文本</text>
+
+  <rect x="56" y="186" width="490" height="74" rx="6" fill="#ffffff" stroke="#1565c0"/>
+  <text x="70" y="208" font-size="13" font-weight="bold" fill="#0d47a1">② parseLyric()　解析时间轴</text>
+  <text x="70" y="228" font-size="11.5" fill="#37474f">正则 /\[\d*:\d*((\.|:)\d*)*\]/ 逐行提取，得到 {秒数: 文本}</text>
+  <text x="70" y="246" font-size="11.5" fill="#37474f">译文 tlyric 用同样方式解析</text>
+
+  <rect x="56" y="270" width="490" height="74" rx="6" fill="#ffffff" stroke="#1565c0"/>
+  <text x="70" y="292" font-size="13" font-weight="bold" fill="#0d47a1">③ connectDesktopLyric()　建立本机连接</text>
+  <text x="70" y="312" font-size="11.5" fill="#37474f">new WebSocket("ws://127.0.0.1:8616")</text>
+  <text x="70" y="330" font-size="11.5" fill="#37474f">连上后先发一条两行横幅，告知「已连接」</text>
+
+  <rect x="56" y="354" width="490" height="92" rx="6" fill="#fff3e0" stroke="#ef6c00"/>
+  <text x="70" y="376" font-size="13" font-weight="bold" fill="#e65100">④ scrollLyric()　按播放进度逐行推送</text>
+  <text x="70" y="396" font-size="11.5" fill="#5d4037">audio 的 timeupdate → refreshLyric(t) → 跨行时 send 一次</text>
+  <text x="70" y="414" font-size="11.5" fill="#5d4037">有译文发「译文\n原文」，无译文只发一行；暂停时 send("") 清屏</text>
+  <text x="70" y="432" font-size="11" fill="#8d6e63">即：只有当歌词换行时才发帧，不是持续流</text>
+
+  <!-- ===== 服务端 ===== -->
+  <rect x="620" y="150" width="228" height="126" rx="8" fill="#eceff1" stroke="#546e7a" stroke-width="2"/>
+  <text x="634" y="174" font-size="13" font-weight="bold" fill="#263238">music.gdstudio.org</text>
+  <text x="634" y="194" font-size="11.5" fill="#455a64">/api.php　聚合 10 个音乐源</text>
+  <text x="634" y="212" font-size="11.5" fill="#455a64">按 source + lyric_id 取词</text>
+  <text x="634" y="230" font-size="11.5" fill="#455a64">返回 lyric / tlyric</text>
+  <text x="634" y="250" font-size="11" fill="#78909c">缺词时回退 lrclib.net/api/get</text>
+  <text x="634" y="266" font-size="11" fill="#78909c">（第三方 syncedLyrics）</text>
+
+  <line x1="548" y1="122" x2="614" y2="176" stroke="#1565c0" stroke-width="2"
+        marker-start="url(#aBlueStart)" marker-end="url(#aBlueEnd)"/>
+  <text x="572" y="122" font-size="10.5" fill="#1565c0">HTTPS</text>
+
+  <rect x="620" y="292" width="228" height="78" rx="8" fill="#fffde7" stroke="#f9a825"/>
+  <text x="634" y="313" font-size="12" font-weight="bold" fill="#f57f17">请求签名 s（防抓取）</text>
+  <text x="634" y="332" font-size="10.5" fill="#795548">s = 私有哈希(nonce|host|版本|数据)</text>
+  <text x="634" y="349" font-size="10.5" fill="#795548">站点 JS 混淆实现，外部无法自行推算</text>
+  <text x="634" y="363" font-size="10.5" fill="#795548">缺 s / 乱填 s → 401 Invalid request</text>
+
+  <!-- ===== WebSocket 箭头 ===== -->
+  <line x1="300" y1="466" x2="300" y2="552" stroke="#2e7d32" stroke-width="3" marker-end="url(#aGreen)"/>
+  <text x="314" y="496" font-size="12.5" font-weight="bold" fill="#2e7d32">ws://127.0.0.1:8616</text>
+  <text x="314" y="514" font-size="11" fill="#2e7d32">UTF-8 文本帧 · 无鉴权 · 单向（网页 → exe）</text>
+  <text x="314" y="532" font-size="11" fill="#2e7d32">负载就是那几行字，没有 JSON、没有 ID</text>
+
+  <!-- ===== exe ===== -->
+  <rect x="36" y="554" width="812" height="248" rx="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2"/>
+  <text x="54" y="580" font-size="14" font-weight="bold" fill="#1b5e20">桌面端 · DesktopLyrics.exe（PID 14708）· C++ / SFML · 1.19 MB</text>
+
+  <rect x="56" y="596" width="360" height="102" rx="6" fill="#ffffff" stroke="#2e7d32"/>
+  <text x="70" y="618" font-size="13" font-weight="bold" fill="#1b5e20">WebSocket 服务端</text>
+  <text x="70" y="638" font-size="11.5" fill="#37474f">标准 RFC6455 握手（Sec-WebSocket-Key / -Accept）</text>
+  <text x="70" y="657" font-size="11.5" fill="#37474f">监听 0.0.0.0:8616（--port 可改）</text>
+  <text x="70" y="676" font-size="11.5" fill="#37474f">只收不发，不校验 Origin，无任何令牌</text>
+  <text x="70" y="692" font-size="11" fill="#78909c">任何本地或局域网主机连上即可推文字</text>
+
+  <rect x="440" y="596" width="388" height="102" rx="6" fill="#ffffff" stroke="#2e7d32"/>
+  <text x="454" y="618" font-size="13" font-weight="bold" fill="#1b5e20">渲染</text>
+  <text x="454" y="638" font-size="11.5" fill="#37474f">收到文本按 "\n" 拆成两行，SFML + GDI+ 画描边字</text>
+  <text x="454" y="657" font-size="11.5" fill="#37474f">--cn-font-size / --en-font-size / --*-color 控制样式</text>
+  <text x="454" y="676" font-size="11.5" fill="#37474f">--bottom-margin 控制距屏幕底部距离</text>
+
+  <rect x="56" y="714" width="772" height="66" rx="6" fill="#fffde7" stroke="#f9a825"/>
+  <text x="70" y="737" font-size="12.5" font-weight="bold" fill="#f57f17">关键：exe 不解析 LRC、不感知播放时间、不知道歌名</text>
+  <text x="70" y="757" font-size="11.5" fill="#8d6e63">它只是「拿到什么文字就画什么」的哑终端，时间轴与取词全部由网页侧的 audio 驱动</text>
+  <text x="70" y="774" font-size="11" fill="#a1887f">exe 全程没有任何出站连接（实测 netstat 只有本机回环）</text>
+
+  <!-- ===== 底部结论 ===== -->
+  <rect x="36" y="828" width="812" height="72" rx="8" fill="#fce4ec" stroke="#ad1457"/>
+  <text x="52" y="852" font-size="12" font-weight="bold" fill="#880e4f">决定性证据：exe 的导入表里没有 HTTPS 能力</text>
+  <text x="52" y="872" font-size="11.5" fill="#6d1b3f">只导入 WS2_32 / GDI32 / gdiplus / KERNEL32 / USER32 / UCRT —— 没有 WinHTTP、WinINet、libcurl、Schannel</text>
+  <text x="52" y="890" font-size="11.5" fill="#6d1b3f">二进制内部还留着 "HTTPS protocol is not supported by sf::Http"，所以它物理上不可能访问 https://music.gdstudio.org</text>
+
+  <text x="440" y="934" text-anchor="middle" font-size="10.5" fill="#90a4ae">证据与复现脚本见 分析报告.md / evidence/ / tools/ws_push_demo.js</text>
+</svg>

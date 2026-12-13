@@ -1,0 +1,93 @@
+{
+  "generated": "2026-12-12 23:43:10",
+  "charset_mode": "full",
+  "charset": {
+    "ASCII 0x20-0x7E": 95,
+    "CJK punctuation 0x3000-0x303F": 64,
+    "General punctuation 0x2000-0x206F": 37,
+    "Fullwidth forms 0xFF00-0xFFEF": 164,
+    "Latin-1 punctuation 0x00A0-0x00BF": 32,
+    "Hiragana 0x3040-0x309F": 96,
+    "Katakana 0x30A0-0x30FF": 96,
+    "GB2312 level 1": 3755,
+    "GB2312 level 2": 3008,
+    "JIS X 0208 level 1": 3059,
+    "JIS X 0208 level 2": 3820,
+    "union (after de-dup)": 10580,
+    "dropped (unassigned code points)": 6,
+    "final": 10574
+  },
+  "charset_final": 10574,
+  "dropped": [
+    "U+00A0",
+    "U+00AD",
+    "U+3000",
+    "U+3040",
+    "U+3097",
+    "U+3098"
+  ],
+  "merged_from_yugothic": 27,
+  "merged_chars": "‑‒‟‴‶‷⁇⁈⁉Å⇒⇔∀∃∇∋∬≪≫⊂⊃⊆⊇◯♪♭♯",
+  "subset_ttf_bytes": 7919520,
+  "files": {
+    "lyrics_font_40": {
+      "glyphs": 10574,
+      "dsc_entries": 10575,
+      "bitmap_bytes": 3884033,
+      "line_height": 51,
+      "base_line": 11,
+      "cmaps": 80,
+      "needs_large": true,
+      "bpp": 2,
+      "path": "C:\\Users\\Atri\\Desktop\\lyrics\\esp32p4-lyrics\\main\\fonts\\lyrics_font_40.c",
+      "c_bytes": 24656648,
+      "size_px": 40,
+      "seconds": 2.0,
+      "include_patched": true,
+      "syntax_ok": true,
+      "syntax_seconds": 3.8,
+      "rodata": 4072996
+    },
+    "lyrics_font_24": {
+      "glyphs": 10574,
+      "dsc_entries": 10575,
+      "bitmap_bytes": 1429531,
+      "line_height": 31,
+      "base_line": 7,
+      "cmaps": 80,
+      "needs_large": true,
+      "bpp": 2,
+      "path": "C:\\Users\\Atri\\Desktop\\lyrics\\esp32p4-lyrics\\main\\fonts\\lyrics_font_24.c",
+      "c_bytes": 10045659,
+      "size_px": 24,
+      "seconds": 1.3,
+      "include_patched": true,
+      "syntax_ok": true,
+      "syntax_seconds": 1.4,
+      "rodata": 1618492
+    }
+  },
+  "lv_font_conv": [
+    "C:\\Users\\Atri\\AppData\\Local\\LuminaRuntime\\node\\node.EXE",
+    "C:\\Users\\Atri\\AppData\\Local\\LuminaRuntime\\node\\node_modules\\lv_font_conv\\lv_font_conv.js"
+  ],
+  "gcc": "D:\\ProgramFiles\\Espressif\\tools\\tools\\riscv32-esp-elf\\esp-14.2.0_20260121\\riscv32-esp-elf\\bin\\riscv32-esp-elf-gcc.exe",
+  "lvgl": "C:\\Users\\Atri\\Desktop\\lyrics\\esp32p4-lvgl-hello\\managed_components\\lvgl__lvgl",
+  "verify": {
+    "lyrics_font_40": {
+      "syntax_ok": true,
+      "syntax_seconds": 3.8,
+      "warnings": [],
+      "object_bytes": 4076888,
+      "rodata": 4072996
+    },
+    "lyrics_font_24": {
+      "syntax_ok": true,
+      "syntax_seconds": 1.4,
+      "warnings": [],
+      "object_bytes": 1622384,
+      "rodata": 1618492
+    }
+  },
+  "seconds_total": 21.3
+}

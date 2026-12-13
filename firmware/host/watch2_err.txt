@@ -1,0 +1,7 @@
+所在位置 C:\Users\Atri\Desktop\lyrics\esp32p4-lyrics\host\media_watch.ps1:82 字符: 1
++ }
++ ~
+表达式或语句中包含意外的标记“}”。
+    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException
+    + FullyQualifiedErrorId : UnexpectedToken
+ 

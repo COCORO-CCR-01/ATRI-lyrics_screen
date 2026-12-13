@@ -1,0 +1,7 @@
+dependencies:
+  idf: ">=5.4"
+  # 最新 LVGL 9.x（9.6.0 是 v9 系列最后一个版本）
+  lvgl/lvgl: "^9.6.0"
+  # C5 WiFi 协处理器：ESP-Hosted 主机端（与 C5 从机 3.1.0 匹配）
+  espressif/esp_hosted: "3.1.0"
+  espressif/esp_wifi_remote: "*"
