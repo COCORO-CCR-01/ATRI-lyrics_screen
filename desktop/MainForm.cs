@@ -135,11 +135,17 @@ public sealed class MainForm : Form
         Controls.Add(strip);
 
         _bridge.Log += msg => BeginInvoke(() => _status.Text = msg);
-        _bridge.Command += (action, pos) => BeginInvoke(() =>
+        _bridge.Command += (action, pos, query) => BeginInvoke(async () =>
         {
+            string q = query ?? "";
+            if ((action == "searchZh" || action == "searchEn") && q.Length > 0)
+            {
+                if (action == "searchZh") q = await PinyinToChineseAsync(q);
+                _bridge.LogLine($"[search] {action} {query} -> {q}");
+            }
             try
             {
-                _webView.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { action, pos }));
+                _webView.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { action, pos, query = q }));
             }
             catch { }
         });
@@ -223,7 +229,8 @@ public sealed class MainForm : Form
 
     private static async Task<CoreWebView2Environment> CreateEnvAsync(string dir)
     {
-        var task = CoreWebView2Environment.CreateAsync(null, dir);
+        var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+        var task = CoreWebView2Environment.CreateAsync(null, dir, options);
         if (await Task.WhenAny(task, Task.Delay(20000)) != task) throw new TimeoutException("WebView2 environment timeout");
         return await task;
     }
@@ -313,6 +320,12 @@ public sealed class MainForm : Form
                 _bridge.LogLine("[lyrics] " + e.WebMessageAsJson.Length + " bytes");
                 return;
             }
+            if (type.GetString() == "playlist")
+            {
+                _bridge.UpdatePlaylist(e.WebMessageAsJson);
+                _bridge.LogLine("[playlist] " + e.WebMessageAsJson.Length + " bytes");
+                return;
+            }
             if (type.GetString() != "state") return;
 
             double pos = GetDouble(root, "pos");
@@ -323,6 +336,34 @@ public sealed class MainForm : Form
             _bridge.UpdateState(pos, dur, playing, title, cover, (int)GetDouble(root, "track"));
         }
         catch { }
+    }
+
+    private static readonly HttpClient _imeHttp = new() { Timeout = TimeSpan.FromSeconds(8) };
+
+    private static async Task<string> PinyinToChineseAsync(string pinyin)
+    {
+        try
+        {
+            string url = "https://inputtools.google.com/request?text=" + Uri.EscapeDataString(pinyin) +
+                "&itc=zh-t-i0-pinyin&num=1&cp=0&cs=1&ie=utf-8&oe=utf-8&app=demopage";
+            using var doc = JsonDocument.Parse(await _imeHttp.GetStringAsync(url));
+            if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() >= 2 &&
+                doc.RootElement[0].GetString() == "SUCCESS" && doc.RootElement[1].GetArrayLength() > 0)
+            {
+                var cands = doc.RootElement[1][0];
+                if (cands.ValueKind == JsonValueKind.Array && cands.GetArrayLength() >= 2)
+                {
+                    var list = cands[1];
+                    if (list.ValueKind == JsonValueKind.Array && list.GetArrayLength() > 0)
+                    {
+                        string? v = list[0].GetString();
+                        if (!string.IsNullOrWhiteSpace(v)) return v!;
+                    }
+                }
+            }
+        }
+        catch { }
+        return pinyin;
     }
 
     private static double GetDouble(JsonElement e, string name) =>
@@ -434,6 +475,81 @@ public sealed class MainForm : Form
         });
       }
 
+      function playlistRows() {
+        let rows = Array.from(document.querySelectorAll('.music-list .list-item'));
+        if (!rows.length) rows = Array.from(document.querySelectorAll('.list-item'));
+        if (!rows.length) {
+          rows = Array.from(document.querySelectorAll('.music-name'))
+            .map(function (el) { return el.closest('li') || el.parentElement || el; });
+        }
+        return rows.filter(function (row) {
+          const el = row.querySelector ? row.querySelector('.music-name') : null;
+          const t = ((el ? el.textContent : row.textContent) || '').trim().replace(/\s+/g, ' ');
+          if (!t || t === '歌曲' || t === '歌名') return false;
+          if (t.indexOf('点击加载更多') >= 0 || t.indexOf('加载更多') >= 0) return false;
+          return true;
+        });
+      }
+      function playlistTitle(row) {
+        const el = row.querySelector ? row.querySelector('.music-name') : null;
+        return ((el ? el.textContent : row.textContent) || '').trim().replace(/\s+/g, ' ');
+      }
+      function sendPlaylist() {
+        const rows = playlistRows();
+        const items = rows.map(playlistTitle);
+        let current = -1;
+        try {
+          const pi = window.rem && window.rem.playingIndex;
+          if (typeof pi === 'number' && pi >= 0) current = pi;
+        } catch (e) {}
+        window.chrome.webview.postMessage({ type: 'playlist', items: items, current: current });
+      }
+      function ensurePlaying() {
+        let tries = 0;
+        const timer = setInterval(function () {
+          const a = getAudio();
+          if (a && !a.paused) { clearInterval(timer); return; }
+          if (a && a.src && a.paused) { try { a.play(); } catch (e) {} }
+          if (++tries > 25) clearInterval(timer);
+        }, 300);
+      }
+      function playPlaylistIndex(idx) {
+        const rows = playlistRows();
+        const row = rows[idx];
+        if (!row) return false;
+        let no = row.getAttribute ? row.getAttribute('data-no') : null;
+        if (no === null && row.dataset && row.dataset.no !== undefined) no = row.dataset.no;
+        if (no !== null && no !== undefined && typeof window.listClick === 'function') {
+          window.listClick(parseInt(no, 10));
+          ensurePlaying();
+          return true;
+        }
+        if (window.jQuery) { window.jQuery(row).trigger('dblclick'); ensurePlaying(); return true; }
+        row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        ensurePlaying();
+        return true;
+      }
+      function doSearch(q, chinese) {
+        q = (q || '').trim();
+        if (!q) return;
+        const btn = document.querySelector("[data-action='search']");
+        if (btn) btn.click();
+        setTimeout(function () {
+          try {
+            const input = document.getElementById('search-wd');
+            if (input) {
+              input.value = q;
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            if (typeof window.searchSubmit === 'function') window.searchSubmit();
+            else if (input && input.form) input.form.requestSubmit ? input.form.requestSubmit() : input.form.submit();
+          } catch (e) {}
+          setTimeout(sendPlaylist, 1400);
+          setTimeout(sendPlaylist, 3200);
+        }, 300);
+      }
+      setTimeout(function () { try { sendPlaylist(); } catch (e) {} }, 6000);
+
       window.chrome.webview.addEventListener('message', function (ev) {
         const msg = ev.data || {};
         const a = getAudio();
@@ -442,6 +558,11 @@ public sealed class MainForm : Form
           else if (msg.action === 'pause' && a) a.pause();
           else if (msg.action === 'toggle' && a) { a.paused ? a.play() : a.pause(); }
           else if (msg.action === 'seek' && a) { a.currentTime = msg.pos || 0; }
+          else if (msg.action === 'searchZh' || msg.action === 'searchEn') { doSearch(msg.query || '', msg.action === 'searchZh'); }
+          else if (msg.action === 'playlist') { sendPlaylist(); }
+          else if (msg.action === 'playlistPlay') {
+            playPlaylistIndex(Number(msg.pos) || 0);
+          }
           else if (msg.action === 'next') { if (!clickBy(['下一首','下一曲','next'])) clickBy(['next']); }
           else if (msg.action === 'prev') { if (!clickBy(['上一首','上一曲','prev'])) clickBy(['prev']); }
         } catch (e) {}

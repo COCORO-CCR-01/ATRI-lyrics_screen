@@ -29,7 +29,7 @@ public sealed class Bridge : IAsyncDisposable
     private const int TcpPort = 8617;
     private const int UdpPort = 8618;
 
-    public event Action<string, double>? Command;
+    public event Action<string, double, string>? Command;
     public event Action<string>? Log;
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
@@ -47,6 +47,7 @@ public sealed class Bridge : IAsyncDisposable
     private string _lastStateJson = "";
     private string _lastTitle = "";
     private string _lastLyricsJson = "";
+    private string _lastPlaylistJson = "";
     private string _weatherJson = "", _sayingJson = "";
     private string _apiKey = "", _city = "shanghai";
     private bool _autoWall = true;
@@ -244,6 +245,7 @@ public sealed class Bridge : IAsyncDisposable
             if (!string.IsNullOrEmpty(_currentCoverJson)) SendToDevice(_currentCoverJson);
             if (!string.IsNullOrEmpty(_lastStateJson)) SendToDevice(_lastStateJson);
             if (!string.IsNullOrEmpty(_lastLyricsJson)) SendToDevice(_lastLyricsJson);
+            if (!string.IsNullOrEmpty(_lastPlaylistJson)) SendToDevice(_lastPlaylistJson);
             if (!string.IsNullOrEmpty(_weatherJson)) SendToDevice(_weatherJson);
             if (!string.IsNullOrEmpty(_sayingJson)) SendToDevice(_sayingJson);
         }
@@ -267,8 +269,9 @@ public sealed class Bridge : IAsyncDisposable
                     {
                         string action = a.GetString() ?? "";
                         double pos = root.TryGetProperty("pos", out var p) ? p.GetDouble() : 0;
+                        string query = root.TryGetProperty("query", out var q) && q.ValueKind == JsonValueKind.String ? q.GetString() ?? "" : "";
                         LogLine($"[cmd] {action}");
-                        Command?.Invoke(action, pos);
+                        Command?.Invoke(action, pos, query);
                     }
                 }
                 catch { }
@@ -337,17 +340,34 @@ public sealed class Bridge : IAsyncDisposable
         {
             string city = Uri.EscapeDataString(_city);
             string nowUrl = $"https://api.seniverse.com/v3/weather/now.json?key={Uri.EscapeDataString(_apiKey)}&location={city}&language=zh-Hans&unit=c";
-            string dayUrl = $"https://api.seniverse.com/v3/weather/daily.json?key={Uri.EscapeDataString(_apiKey)}&location={city}&language=zh-Hans&unit=c&days=1";
+            string dayUrl = $"https://api.seniverse.com/v3/weather/daily.json?key={Uri.EscapeDataString(_apiKey)}&location={city}&language=zh-Hans&unit=c&days=3";
             using var nowDoc = JsonDocument.Parse(await _http.GetStringAsync(nowUrl));
             var nowRoot = nowDoc.RootElement.GetProperty("results")[0];
             var now = nowRoot.GetProperty("now");
             string high = "--", low = "--";
+            var days = new List<object>();
             try
             {
                 using var dayDoc = JsonDocument.Parse(await _http.GetStringAsync(dayUrl));
-                var day = dayDoc.RootElement.GetProperty("results")[0].GetProperty("daily")[0];
-                high = day.GetProperty("high").GetString() ?? "--";
-                low = day.GetProperty("low").GetString() ?? "--";
+                var daily = dayDoc.RootElement.GetProperty("results")[0].GetProperty("daily");
+                for (int i = 0; i < daily.GetArrayLength() && i < 3; i++)
+                {
+                    var d = daily[i];
+                    string date = d.GetProperty("date").GetString() ?? "";
+                    days.Add(new
+                    {
+                        date = date.Length >= 10 ? date.Substring(5) : date,
+                        text = d.GetProperty("text_day").GetString() ?? "--",
+                        high = d.GetProperty("high").GetString() ?? "--",
+                        low = d.GetProperty("low").GetString() ?? "--",
+                        code = d.TryGetProperty("code_day", out var cd) ? cd.GetString() : null,
+                    });
+                }
+                if (daily.GetArrayLength() > 0)
+                {
+                    high = daily[0].GetProperty("high").GetString() ?? "--";
+                    low = daily[0].GetProperty("low").GetString() ?? "--";
+                }
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
             {
@@ -364,6 +384,7 @@ public sealed class Bridge : IAsyncDisposable
                 code = now.TryGetProperty("code", out var code) ? code.GetString() : null,
                 high,
                 low,
+                days,
             });
             _weatherJson = json;
             SendToDevice(json);
@@ -409,54 +430,76 @@ public sealed class Bridge : IAsyncDisposable
         return ((width - w) / 2, (height - h) / 2, w, h);
     }
 
+    private static Bitmap LoadBitmap(byte[] bytes)
+    {
+        try
+        {
+            using var ms = new MemoryStream(bytes);
+            return new Bitmap(Image.FromStream(ms));
+        }
+        catch
+        {
+            using var img = SixLabors.ImageSharp.Image.Load(bytes);
+            using var png = new MemoryStream();
+            SixLabors.ImageSharp.ImageExtensions.SaveAsPng(img, png);
+            return new Bitmap(new MemoryStream(png.ToArray()));
+        }
+    }
+
     public async Task RefreshAutoWallpaperAsync()
     {
         try
         {
-            string imageUrl = "";
-            try
+            byte[]? bytes = null;
+            string used = "";
+            // Direct image endpoints: no per-image API quota. They mostly return WebP.
+            string[] direct = { "https://www.loliapi.com/acg/pc/", "https://t.alcy.cc/pc" };
+            int start = (int)(Environment.TickCount64 % direct.Length);
+            for (int k = 0; k < direct.Length && bytes == null; k++)
             {
-                using var doc = JsonDocument.Parse(await _http.GetStringAsync("https://api.lolicon.app/setu/v2?r18=0&num=20&size=regular&proxy=i.pixiv.re"));
-                if (doc.RootElement.TryGetProperty("data", out var arr) && arr.GetArrayLength() > 0)
+                string url = direct[(start + k) % direct.Length];
+                bytes = await TryDownloadAsync(url);
+                if (bytes != null) used = url;
+            }
+            if (bytes == null)
+            {
+                try
                 {
-                    foreach (var item in arr.EnumerateArray())
+                    using var doc = JsonDocument.Parse(await _http.GetStringAsync("https://api.lolicon.app/setu/v2?r18=0&num=20&size=regular&proxy=i.pixiv.re"));
+                    if (doc.RootElement.TryGetProperty("data", out var arr))
                     {
-                        int w = item.GetProperty("width").GetInt32(), h = item.GetProperty("height").GetInt32();
-                        if (w >= h * 1.2)
+                        foreach (var item in arr.EnumerateArray())
                         {
-                            imageUrl = item.GetProperty("urls").GetProperty("regular").GetString() ?? "";
-                            break;
+                            int w = item.GetProperty("width").GetInt32(), h = item.GetProperty("height").GetInt32();
+                            if (w >= h * 1.2)
+                            {
+                                string u = item.GetProperty("urls").GetProperty("regular").GetString() ?? "";
+                                bytes = await TryDownloadAsync(u);
+                                if (bytes != null) used = u;
+                                break;
+                            }
                         }
                     }
                 }
+                catch (Exception ex) { LogLine("[wallpaper] lolicon 失败：" + ex.Message); }
             }
-            catch (Exception ex)
-            {
-                LogLine("[wallpaper] 二次元接口失败：" + ex.Message);
-            }
-            if (string.IsNullOrEmpty(imageUrl))
-            {
-                using var bing = JsonDocument.Parse(await _http.GetStringAsync("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN"));
-                string rel = bing.RootElement.GetProperty("images")[0].GetProperty("url").GetString() ?? "";
-                imageUrl = "https://www.bing.com" + rel;
-            }
-            byte[]? bytes = await TryDownloadAsync(imageUrl);
-            if (bytes == null && !imageUrl.Contains("bing.com"))
+            if (bytes == null)
             {
                 try
                 {
                     using var bing = JsonDocument.Parse(await _http.GetStringAsync("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN"));
                     string rel = bing.RootElement.GetProperty("images")[0].GetProperty("url").GetString() ?? "";
-                    bytes = await TryDownloadAsync("https://www.bing.com" + rel);
+                    used = "https://www.bing.com" + rel;
+                    bytes = await TryDownloadAsync(used);
                 }
                 catch (Exception ex) { LogLine("[wallpaper] Bing 兜底失败：" + ex.Message); }
             }
-            if (bytes == null) { LogLine("[wallpaper] 自动更换失败：图片下载超时"); return; }
-            using var img = Image.FromStream(new MemoryStream(bytes));
+            if (bytes == null) { LogLine("[wallpaper] 自动更换失败：所有图源均不可用"); return; }
+            using var img = LoadBitmap(bytes);
             var crop = CenterCrop(img.Width, img.Height);
             await SendWallpaperAsync(img, crop.x, crop.y, crop.w, crop.h);
             _lastWallAt = DateTime.UtcNow;
-            LogLine($"[wallpaper] 自动更换 {img.Width}x{img.Height} <- {imageUrl}");
+            LogLine($"[wallpaper] 自动更换 {img.Width}x{img.Height} <- {used}");
         }
         catch (Exception ex)
         {
@@ -544,6 +587,12 @@ public sealed class Bridge : IAsyncDisposable
             LogLine("[wallpaper] " + ex.Message);
         }
     });
+
+    public void UpdatePlaylist(string json)
+    {
+        _lastPlaylistJson = json;
+        SendToDevice(json);
+    }
 
     public void UpdateLyrics(string json)
     {
