@@ -3008,6 +3008,31 @@ static void apply_media_updates(void)
     if (snap) lrc_update(s_state_pos, true);
 }
 
+static void normalize_spaces_inplace(char *s)
+{
+    if (!s) return;
+    unsigned char *r = (unsigned char *)s, *w = (unsigned char *)s;
+    while (*r) {
+        if (r[0] == 0xC2 && r[1] == 0xA0) { *w++ = ' '; r += 2; continue; }
+        if (r[0] == 0xE1 && r[1] == 0x9A && r[2] == 0x80) { *w++ = ' '; r += 3; continue; }
+        if (r[0] == 0xE2 && r[1] == 0x80) {
+            unsigned c = r[2];
+            if ((c >= 0x80 && c <= 0x8A) || c == 0xA8 || c == 0xA9 || c == 0xAF) {
+                *w++ = ' '; r += 3; continue;
+            }
+            if (c >= 0x8B && c <= 0x8D) { r += 3; continue; }
+        }
+        if (r[0] == 0xE2 && r[1] == 0x81 && (r[2] == 0x9F || r[2] == 0xA0)) {
+            if (r[2] == 0x9F) *w++ = ' ';
+            r += 3; continue;
+        }
+        if (r[0] == 0xE3 && r[1] == 0x80 && r[2] == 0x80) { *w++ = ' '; r += 3; continue; }
+        if (r[0] == 0xEF && r[1] == 0xBB && r[2] == 0xBF) { r += 3; continue; }
+        *w++ = *r++;
+    }
+    *w = 0;
+}
+
 void lyrics_feed_json(const char *line)
 {
     cJSON *root = cJSON_Parse(line);
@@ -3028,6 +3053,8 @@ void lyrics_feed_json(const char *line)
                  cJSON_IsString(text) ? text->valuestring : "");
         snprintf(s_msg.trans, sizeof(s_msg.trans), "%s",
                  cJSON_IsString(trans) ? trans->valuestring : "");
+        normalize_spaces_inplace(s_msg.text);
+        normalize_spaces_inplace(s_msg.trans);
         s_lyrics_dirty = true;
         xSemaphoreGive(s_msg_mutex);
     } else if (strcmp(type->valuestring, "clear") == 0) {
@@ -3051,8 +3078,10 @@ void lyrics_feed_json(const char *line)
                 if (!cJSON_IsNumber(t) || !cJSON_IsString(tx)) continue;
                 s_lrc_pending[n].t = t->valueint;
                 snprintf(s_lrc_pending[n].text, sizeof(s_lrc_pending[n].text), "%s", tx->valuestring);
+                normalize_spaces_inplace(s_lrc_pending[n].text);
                 s_lrc_pending[n].trans[0] = 0;
                 if (cJSON_IsString(tr)) snprintf(s_lrc_pending[n].trans, sizeof(s_lrc_pending[n].trans), "%s", tr->valuestring);
+                normalize_spaces_inplace(s_lrc_pending[n].trans);
                 n++;
             }
             s_lrc_pending_count = n;
@@ -3074,6 +3103,7 @@ void lyrics_feed_json(const char *line)
                     const cJSON *tt = cJSON_GetObjectItemCaseSensitive(it, "title");
                     snprintf(s_pl_pending[n], PL_ITEM_LEN, "%s", cJSON_IsString(tt) ? tt->valuestring : "");
                 } else continue;
+                normalize_spaces_inplace(s_pl_pending[n]);
                 n++;
             }
             s_pl_pending_count = n;
@@ -3086,6 +3116,7 @@ void lyrics_feed_json(const char *line)
         if (cJSON_IsString(title) && title->valuestring[0]) {
             xSemaphoreTake(s_msg_mutex, portMAX_DELAY);
             snprintf(s_pending_title, sizeof(s_pending_title), "%s", title->valuestring);
+            normalize_spaces_inplace(s_pending_title);
             s_state_dirty = true;
             xSemaphoreGive(s_msg_mutex);
         }
@@ -3104,6 +3135,7 @@ void lyrics_feed_json(const char *line)
         s_pending_dur = cJSON_IsNumber(dur) ? dur->valueint : 0;
         if (cJSON_IsString(title) && title->valuestring[0]) {
             snprintf(s_pending_title, sizeof(s_pending_title), "%s", title->valuestring);
+            normalize_spaces_inplace(s_pending_title);
         }
         s_state_dirty = true;
         xSemaphoreGive(s_msg_mutex);
@@ -3119,6 +3151,11 @@ void lyrics_feed_json(const char *line)
         if (cJSON_IsString(text)) snprintf(s_wx_text, sizeof(s_wx_text), "%s", text->valuestring);
         if (cJSON_IsString(high)) snprintf(s_wx_high, sizeof(s_wx_high), "%s", high->valuestring);
         if (cJSON_IsString(low)) snprintf(s_wx_low, sizeof(s_wx_low), "%s", low->valuestring);
+        normalize_spaces_inplace(s_wx_city);
+        normalize_spaces_inplace(s_wx_temp);
+        normalize_spaces_inplace(s_wx_text);
+        normalize_spaces_inplace(s_wx_high);
+        normalize_spaces_inplace(s_wx_low);
         const cJSON *code = cJSON_GetObjectItemCaseSensitive(root, "code");
         s_wx_code = cJSON_IsNumber(code) ? code->valueint : cJSON_IsString(code) ? atoi(code->valuestring) : -1;
         const cJSON *days = cJSON_GetObjectItemCaseSensitive(root, "days");
@@ -3139,6 +3176,10 @@ void lyrics_feed_json(const char *line)
                 else s_wx_days[nd].high[0] = 0;
                 if (cJSON_IsString(lo)) snprintf(s_wx_days[nd].low, sizeof(s_wx_days[nd].low), "%s", lo->valuestring);
                 else s_wx_days[nd].low[0] = 0;
+                normalize_spaces_inplace(s_wx_days[nd].date);
+                normalize_spaces_inplace(s_wx_days[nd].text);
+                normalize_spaces_inplace(s_wx_days[nd].high);
+                normalize_spaces_inplace(s_wx_days[nd].low);
                 const cJSON *cd = cJSON_GetObjectItemCaseSensitive(it, "code");
                 s_wx_days[nd].code = cJSON_IsNumber(cd) ? cd->valueint : cJSON_IsString(cd) ? atoi(cd->valuestring) : -1;
                 nd++;
@@ -3152,6 +3193,7 @@ void lyrics_feed_json(const char *line)
         if (cJSON_IsString(text)) {
             xSemaphoreTake(s_msg_mutex, portMAX_DELAY);
             snprintf(s_saying, sizeof(s_saying), "%s", text->valuestring);
+            normalize_spaces_inplace(s_saying);
             s_saying_dirty = true;
             xSemaphoreGive(s_msg_mutex);
         }
@@ -3207,6 +3249,7 @@ void lyrics_feed_json(const char *line)
             s_cover_dirty = rc == 0 && olen == ART_BYTES;
             if (s_cover_dirty) {
                 snprintf(s_cover_title, sizeof(s_cover_title), "%s", cJSON_IsString(title) ? title->valuestring : "");
+                normalize_spaces_inplace(s_cover_title);
             }
             xSemaphoreGive(s_msg_mutex);
         }

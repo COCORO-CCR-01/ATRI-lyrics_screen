@@ -384,18 +384,25 @@ public sealed class MainForm : Form
         return null;
       }
 
+      // Normalize NBSP / full-width / other Unicode spaces, which the device fonts do not have.
+      function normSpace(v) {
+        return String(v == null ? '' : v)
+          .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+          .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '');
+      }
+
       function pickTitle() {
         try {
           const m = navigator.mediaSession && navigator.mediaSession.metadata;
-          if (m && m.title) return m.title;
+          if (m && m.title) return normSpace(m.title);
         } catch (e) {}
         if (navigator.mediaSession) {
           try {
             const m = navigator.mediaSession.metadata;
-            if (m && m.title) return m.title;
+            if (m && m.title) return normSpace(m.title);
           } catch (e) {}
         }
-        return (document.title || '').replace(/\s*-\s*GD.*$/, '');
+        return normSpace((document.title || '').replace(/\s*-\s*GD.*$/, ''));
       }
 
       function pickCover() {
@@ -492,7 +499,7 @@ public sealed class MainForm : Form
       }
       function playlistTitle(row) {
         const el = row.querySelector ? row.querySelector('.music-name') : null;
-        return ((el ? el.textContent : row.textContent) || '').trim().replace(/\s+/g, ' ');
+        return normSpace((el ? el.textContent : row.textContent) || '').trim().replace(/\s+/g, ' ');
       }
       function sendPlaylist() {
         const rows = playlistRows();
@@ -530,7 +537,7 @@ public sealed class MainForm : Form
         return true;
       }
       function doSearch(q, chinese) {
-        q = (q || '').trim();
+        q = normSpace(q || '').trim();
         if (!q) return;
         const btn = document.querySelector("[data-action='search']");
         if (btn) btn.click();
@@ -717,10 +724,10 @@ public sealed class MainForm : Form
           const keys = Object.keys(r.lyric).map(Number).filter(t => Number.isFinite(t) && t >= 0).sort(function (a, b) { return a - b; });
           const out = [];
           for (const t of keys) {
-            const text = String(r.lyric[t] || '').trim();
+            const text = normSpace(String(r.lyric[t] || '')).trim();
             if (!text) continue;
             let trans = '';
-            if (r.tlyric) trans = String(r.tlyric[t] || r.tlyric[String(t)] || '').trim();
+            if (r.tlyric) trans = normSpace(String(r.tlyric[t] || r.tlyric[String(t)] || '')).trim();
             out.push({ t: Math.round(t * 1000), text: text, trans: trans });
           }
           return out.length ? out : null;

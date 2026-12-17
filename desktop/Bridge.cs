@@ -11,6 +11,7 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -85,10 +86,17 @@ public sealed class Bridge : IAsyncDisposable
         Log?.Invoke(message);
     }
 
+    private static readonly Regex SpaceChars = new(@"[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]", RegexOptions.Compiled);
+    private static readonly Regex ZeroWidthChars = new(@"[\u200B-\u200D\u2060\uFEFF]", RegexOptions.Compiled);
+
+    public static string NormalizeText(string? text) =>
+        SpaceChars.Replace(ZeroWidthChars.Replace(text ?? "", ""), " ");
+
     // ---------------- 设备状态 ----------------
 
     public void UpdateState(double pos, double dur, bool playing, string title, string coverUrl, int track)
     {
+        title = NormalizeText(title);
         int p = (int)Math.Round(pos);
         int d = (int)Math.Round(dur);
         bool pageTitle = title.Contains("GD音乐台") || title.Contains("GD Studio") || title.Contains("Online Music Platform");
@@ -727,8 +735,8 @@ public sealed class Bridge : IAsyncDisposable
         if (text.Contains("桌面歌词已连接") || text.Contains("Desktop Lyrics Connected")) return;
 
         string[] lines = text.Replace("\r", "").Split('\n');
-        string main = lines.Length > 0 ? lines[0].Trim() : "";
-        string trans = lines.Length > 1 ? lines[1].Trim() : "";
+        string main = lines.Length > 0 ? NormalizeText(lines[0]).Trim() : "";
+        string trans = lines.Length > 1 ? NormalizeText(lines[1]).Trim() : "";
 
         // 桌面歌词在切歌时会先推一行 "歌名 - 歌手"，用它更新曲名最可靠
         if (main.Length > 2 && main.Length < 90 && main.Contains(" - ") &&
